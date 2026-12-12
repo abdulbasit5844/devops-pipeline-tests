@@ -10,7 +10,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.openqa.selenium.*;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
-import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
@@ -33,6 +32,7 @@ class EmployeeDirectoryTest {
                 "--disable-gpu", "--window-size=1280,900");
         driver = new ChromeDriver(options);
         wait = new WebDriverWait(driver, Duration.ofSeconds(15));
+        wait.ignoring(WebDriverException.class);   // Chrome can reject a poll while it swaps pages
     }
 
     @AfterAll
@@ -255,12 +255,16 @@ class EmployeeDirectoryTest {
                 .orElseThrow(() -> new AssertionError("No table row for " + name));
     }
 
-    /** Clicks something that loads a new page and waits until the old page is gone. */
+    /**
+     * Clicks something that loads a new page and waits until the new page is ready.
+     * The old page's window is marked first; the marker disappears when the new page replaces it.
+     */
     private void clickAndWait(WebElement element) {
-        WebElement oldPage = driver.findElement(By.tagName("html"));
+        JavascriptExecutor js = (JavascriptExecutor) driver;
+        js.executeScript("window.oldPage = true;");
         element.click();
-        wait.until(ExpectedConditions.stalenessOf(oldPage));
-        wait.until(d -> "complete".equals(((JavascriptExecutor) d).executeScript("return document.readyState")));
+        wait.until(d -> (Boolean) js.executeScript(
+                "return !window.oldPage && document.readyState === 'complete';"));
     }
 
     private void type(String id, String value) {
